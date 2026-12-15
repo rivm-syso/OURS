@@ -12,16 +12,13 @@ Modification to the OURS code is possible. However when using modified code resu
 ## Installation
 To perform a quick installation of OURS, follow the steps below:
 1. Download the installer **`setupOURS.exe`** from the GitHub **Releases** page.
-2. Place `setupOURS.exe` on the desired drive and run it. The installation will be extracted using the Inno Setup Wizard.
+2. Run `setupOURS.exe` and follow the instructions.
 3. Download the BRO data from:  
    https://service.pdok.nl/tno/bro-geotechnischsondeeronderzoek/atom/index.xml
-4. Place the downloaded BRO data in the `BRO_DATA` folder created during installation.
-5. Edit the `OURS.cfg` file:
-   - point to the `BRO_DATA` folder  
-   - point to the relevant BRO data file  
-   - specify a temporary folder (temp directory)
-6. Start `OURS.exe` and click **Calculate** to verify that the installation works correctly.
+4. Place the downloaded BRO data in the folder created during installation. (where the other shapes are also saved)
+5. Start `OURS.exe` and click **Calculate** to verify that the installation works correctly.
 
+Tip: by problems check the OURS.cfg file created during the installation and verify that all paths are correct. More information can be found in the user manual: [`Gebruik_OURS_versie3.0`](../Gebruik_OURS_versie3.0.pdf).
 ## Tutorial
 To get started a tutorial is available in the repository:
 - [Tutorial: simple OURS calculation for a railway vibration case near Beilen](tutorial/tutorial_01.md)
