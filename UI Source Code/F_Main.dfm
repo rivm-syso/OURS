@@ -1,9 +1,9 @@
 object frmMain: TfrmMain
   Left = 0
   Top = 0
-  Caption = 'OURS 2.10'
-  ClientHeight = 800
-  ClientWidth = 1200
+  Caption = 'OURS 3.0'
+  ClientHeight = 561
+  ClientWidth = 984
   Color = clBtnFace
   Constraints.MinHeight = 600
   Constraints.MinWidth = 1000
@@ -17,15 +17,14 @@ object frmMain: TfrmMain
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnResize = FormResize
-  PixelsPerInch = 96
   DesignSize = (
-    1200
-    800)
+    984
+    561)
   TextHeight = 13
   object Splitter: TSplitter
     Left = 0
-    Top = 607
-    Width = 1200
+    Top = 368
+    Width = 984
     Height = 3
     Cursor = crVSplit
     Align = alBottom
@@ -39,8 +38,8 @@ object frmMain: TfrmMain
     AlignWithMargins = True
     Left = 0
     Top = 41
-    Width = 1200
-    Height = 566
+    Width = 984
+    Height = 327
     Margins.Left = 0
     Margins.Top = 0
     Margins.Right = 0
@@ -52,8 +51,8 @@ object frmMain: TfrmMain
       AlignWithMargins = True
       Left = 0
       Top = 0
-      Width = 1200
-      Height = 566
+      Width = 984
+      Height = 327
       Margins.Left = 0
       Margins.Top = 0
       Margins.Right = 0
@@ -68,8 +67,8 @@ object frmMain: TfrmMain
         object mmoInput: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -83,8 +82,8 @@ object frmMain: TfrmMain
         object mmoProject: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -98,8 +97,8 @@ object frmMain: TfrmMain
         object mmoReceptors: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -113,8 +112,8 @@ object frmMain: TfrmMain
         object mmoTracks: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -128,8 +127,8 @@ object frmMain: TfrmMain
         object mmoSources: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -143,8 +142,8 @@ object frmMain: TfrmMain
         object mmoGround: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -158,8 +157,8 @@ object frmMain: TfrmMain
         object mmoFem: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -173,8 +172,8 @@ object frmMain: TfrmMain
         object mmoDerived: TMemo
           Left = 0
           Top = 0
-          Width = 1192
-          Height = 538
+          Width = 976
+          Height = 281
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -188,8 +187,8 @@ object frmMain: TfrmMain
         object mmoUncertainty: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -203,8 +202,8 @@ object frmMain: TfrmMain
         object mmoBuilding: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -218,8 +217,8 @@ object frmMain: TfrmMain
         object mmoResults: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -233,8 +232,8 @@ object frmMain: TfrmMain
         object mmoOutput: TMemo
           Left = 0
           Top = 0
-          Width = 1116
-          Height = 530
+          Width = 1192
+          Height = 538
           Align = alClient
           BorderStyle = bsNone
           ReadOnly = True
@@ -247,8 +246,8 @@ object frmMain: TfrmMain
   object pnlDB: TPanel
     AlignWithMargins = True
     Left = 0
-    Top = 610
-    Width = 1200
+    Top = 371
+    Width = 984
     Height = 150
     Margins.Left = 0
     Margins.Top = 0
@@ -264,7 +263,7 @@ object frmMain: TfrmMain
       AlignWithMargins = True
       Left = 0
       Top = 0
-      Width = 1200
+      Width = 984
       Height = 150
       Margins.Left = 0
       Margins.Top = 0
@@ -282,7 +281,7 @@ object frmMain: TfrmMain
           AlignWithMargins = True
           Left = 0
           Top = 0
-          Width = 1192
+          Width = 976
           Height = 122
           Margins.Left = 0
           Margins.Top = 0
@@ -305,8 +304,8 @@ object frmMain: TfrmMain
     end
   end
   object btnExit: TButton
-    Left = 1111
-    Top = 767
+    Left = 895
+    Top = 528
     Width = 85
     Height = 25
     Anchors = [akRight, akBottom]
@@ -316,7 +315,7 @@ object frmMain: TfrmMain
   end
   object btnCancel: TButton
     Left = 8
-    Top = 767
+    Top = 528
     Width = 85
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -324,25 +323,14 @@ object frmMain: TfrmMain
     TabOrder = 3
     OnClick = btnCancelClick
   end
-  object btnProrail: TButton
-    Left = 985
-    Top = 767
-    Width = 120
-    Height = 25
-    Anchors = [akRight, akBottom]
-    Caption = 'Split Prorail data'
-    TabOrder = 4
-    Visible = False
-    OnClick = btnProrailClick
-  end
   object pnlButtons: TPanel
     Left = 0
     Top = 0
-    Width = 1200
+    Width = 984
     Height = 41
     Align = alTop
     BevelOuter = bvNone
-    TabOrder = 5
+    TabOrder = 4
     object btnOpen: TButton
       AlignWithMargins = True
       Left = 4
@@ -390,7 +378,7 @@ object frmMain: TfrmMain
     end
     object btnLicense: TButton
       AlignWithMargins = True
-      Left = 1111
+      Left = 895
       Top = 8
       Width = 85
       Height = 25

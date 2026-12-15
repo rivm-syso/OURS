@@ -4,25 +4,20 @@ Created on Thu Sep 12 12:16:59 2019
 
 @author: Arnold Koopman
 
-Todo:
-    - meer sporen
-    
-Version 1.0.1.01
 """
-
 import argparse
 import json
 import os
 import numpy as np
 from scipy import stats
 
+
 MCgrootte = 33*333    # streven: 333
 np.random.seed(1235)  # fixeren laatste decimaal in de output
 
-def Bronkracht(Bron: dict, Idx, stijfheidsratioZ,stijfheidsratioX, covar_sZ,covar_sX, V):
-    
-    FzMcArray = np.ones([MCgrootte, 6])
-    FxMcArray = np.ones([MCgrootte, 6])
+def Bronkracht(Bron: dict, Idx, stijfheidsratioZ,stijfheidsratioX, covar_sZ,covar_sX, V):    
+    FzMcArray = np.zeros([MCgrootte, 6])
+    FxMcArray = np.zeros([MCgrootte, 6])
     sZmcArray = np.zeros([MCgrootte, 6])
     sXmcArray = np.zeros([MCgrootte, 6])
     sZmcArray = np.random.multivariate_normal(stijfheidsratioZ, covar_sZ, MCgrootte)
@@ -46,10 +41,10 @@ def Bronkracht(Bron: dict, Idx, stijfheidsratioZ,stijfheidsratioX, covar_sZ,cova
         dFX1 = np.array(refbron["dFX1"])  # 1x6  varcoef
         dn0  = float(refbron["dn0"])   # 1    std of minmax
         dn1  = float(refbron["dn1"])   # 1    std of minmax      
-        FZ0[np.where(FZ0 == 0)] = 1
-        FZ1[np.where(FZ1 == 0)] = 1
-        FX0[np.where(FX0 == 0)] = 1
-        FX1[np.where(FX1 == 0)] = 1
+        FZ0[np.where(FZ0 == 0)] = 0.001 # zorgen dat het nooit helamaal 0 is, nu wordt er altijd ordegrootte van 1 N in elke band toegevoegd
+        FZ1[np.where(FZ1 == 0)] = 0.001
+        FX0[np.where(FX0 == 0)] = 0.001
+        FX1[np.where(FX1 == 0)] = 0.001
         # eigenlijk hier covars maken van dF
         n0mcArray = np.random.normal(n0, dn0, MCgrootte)
         n0mcArray = np.transpose(np.array([n0mcArray for _ in range(6)]))
@@ -195,8 +190,8 @@ def RSSmetCovarLognormaal(Ymu,Ycovar):   # de statistiek!
     # bepalen van mu en covar van  normaal verdeelde variabel X (Y=exp(X))
     Ymu[np.where(Ymu==0)]=1e-20  # conditionering van de input, blijkt dat soms een band leeg is.
     Xcovariantie = np.log(1+Ycovar**2)  # covariantiematrix
-    Xva          = np.diagonal(Xcovariantie) 
-    Xmu          = np.log(Ymu) - Xva/2
+    Xva          = np.diagonal(Xcovariantie)  
+    Xmu          = np.log(Ymu) - Xva/2  ## Dit is met de formules van lognormaal, waarbij dus mu van schaal parameter wordt gevonden
 
     # stap naar Y**2
 
@@ -271,106 +266,209 @@ def CovariantProduct(X, cov_X, Y, cov_Y):  # X,Y,factor zijn vectoren
     return cov
 
 
-def OutputSamenstellen(Index, VperVars, VperMus, VmaxMus, VmaxVars, VmaxDirs, VmaxFdoms, Varcoefs, VtopMus, VtopVars, VtopDirs, VtopFdoms, Vmax_funderingMus, Vmax_funderingVars, Vmax_funderingDirs, Vmax_funderingFdoms, Vrms_maaiveldMus, Vrms_maaiveldVars):
-       
+def OutputSamenstellen(
+    treinklasse,
+    Index,
+    Vrms_maaiveldspectraal,
+    aantaltreinen,
+    Vrms_vloerMus, Vrms_vloerVars, Vrms_vloerFdoms,
+    Vrms_funderingMus, Vrms_funderingVars, Vrms_funderingFdoms,
+    Vrms_maaiveldMus, Vrms_maaiveldVars,
+    VperMus, VperVars, VtopFdoms,
+    aantaltreinen_dagd,
+    richting,
+    p_target
+):
+    """
+    Output samenstellen per treincategorie (AlleTreinen/Reizigers/Goederen) en richting.
+    We werken nu met Vrms-per-trein en combineren treinverdelingen met combine_normals + naverwerking_BTS.
+    """
+
     if len(Index) > 0:
-        VperSigs          = VperVars[Index] * VperMus[Index]
-        VperSig           = np.sqrt(np.sum(VperSigs**2 * VperMus[Index]**2,axis=0) / np.sum(1e-18 + VperMus[Index]**2,axis=0))
-        VperMu            = np.sqrt(np.sum(VperMus[Index]**2,axis=0) + np.sum(VperSigs**2,axis=0) - VperSig**2)
+        # Selecteer de juiste richting en juiste treincategorien
+        Vrms_maaiveldspectraal_r = Vrms_maaiveldspectraal[richting][:, Index]
+        Vrms_vloerMus_r          = Vrms_vloerMus[richting][Index]
+        Vrms_vloerVars_r         = Vrms_vloerVars[richting][Index]
+        Vrms_vloerFdoms_r        = np.array(Vrms_vloerFdoms[richting])[Index]
+        Vrms_funderingMus_r      = Vrms_funderingMus[richting][Index]
+        Vrms_funderingVars_r     = Vrms_funderingVars[richting][Index]
+        Vrms_funderingFdoms_r    = np.array(Vrms_funderingFdoms[richting])[Index]
+        Vrms_maaiveldMus_r       = Vrms_maaiveldMus[richting][Index]
+        Vrms_maaiveldVars_r      = Vrms_maaiveldVars[richting][Index]
+        VperMus_r                = VperMus[richting][Index]
+        VperVars_r               = VperVars[richting][Index]
+        VtopFdoms_r              = np.array(VtopFdoms[richting])[Index]
+        aantaltreinen_r          = aantaltreinen[Index]
+        treinklasse              = np.array(treinklasse)[Index]
+        # Totale aantallen treinen in deze categorie
+        Aantaltreinen        = np.sum(aantaltreinen_r)
+        Aantaltreinen_dagdeel = np.sum(aantaltreinen_dagd[Index, :], axis=0)
+        n_types = len(aantaltreinen_r) 
+
+        w_i = aantaltreinen_r / Aantaltreinen 
+
+        # Vloer     
+        Vrms_vloerdMu = np.exp(np.sum(np.log(Vrms_vloerMus_r) * w_i))
+        mu_v_p = lognormal_quantile_from_median_cv(Vrms_vloerMus_r,Vrms_vloerVars_r,p_target)
+        Vrms_vloerdMuP = np.exp(np.sum(np.log(mu_v_p) * w_i))
         
-        VmaxMu            = np.max(VmaxMus[Index])
-        Imax              = Index[np.argmax(VmaxMus[Index])]  
-        VmaxSig           = VmaxMu*VmaxVars[Imax]
-        VmaxDir           = VmaxDirs[Imax]
-        VmaxFdom          = VmaxFdoms[Imax] 
-        Varcoef           = Varcoefs[Imax,[6,7,8]] # resp.: bron, bodem, gebouw vanuit gebouwperspectief
-        Varcoef_maaiveld  = Varcoefs[Imax,[0,1,2]] # resp.: bronkracht, bron-bodem interactie, bodem vanuit bodemperspectief
-        Varcoef_fundering = Varcoefs[Imax,[3,4,5]] # resp.: bron, bodem, bodem-gebouwinteractie vanuit fundatieperspectief
+        # Fudnering
+        Vrms_funderingMu = np.exp(np.sum(np.log(Vrms_funderingMus_r) * w_i))
+        mu_f_p = lognormal_quantile_from_median_cv(Vrms_funderingMus_r,Vrms_funderingVars_r,p_target)
+        Vrms_funderingMuP = np.exp(np.sum(np.log(mu_f_p) * w_i))
+        # BTS vanaf gecombineerde vrms-verdelingen, de functie verwacht mu in het echte domein en sigma in het log domein
+        Vmax50_gebouw    = naverwerking_BTS(Vrms_vloerdMu,    0.3,    Aantaltreinen)
+        Vmaxp_gebouw     = naverwerking_BTS(Vrms_vloerdMuP,    0.3,    Aantaltreinen)
+
+        Vmax50_fundering = naverwerking_BTS(Vrms_funderingMu,    0.3,    Aantaltreinen)
+        Vmaxp_fundering  = naverwerking_BTS(Vrms_funderingMuP,    0.3,    Aantaltreinen)
         
-        VtopMu            = np.max(VtopMus[Index])
-        Imax              = Index[np.argmax(VtopMus[Index])]  
-        VtopSig           = VtopMu*VtopVars[Imax]
-        VtopVd            = 1.6 * (VtopMu + 1.66*VtopSig)
-        VtopDir           = VtopDirs[Imax]
-        VtopFdom          = VtopFdoms[Imax]
+        # Vtop
+        Vmax_fundering_pertrein = []
+        for i in range(n_types):
+            Vmax_fundering_pertrein.append(naverwerking_BTS(Vrms_funderingMus_r[i], sigma=0.3, aantaltreinen = aantaltreinen_r[i]))
+
+        Imax                     = np.argmax(Vmax_fundering_pertrein)   
+        Vtop50                   = 2.4 * Vmax_fundering_pertrein[Imax]
+        Vtopp                    = lognormal_quantile_from_median_cv(Vtop50, Vrms_funderingVars_r[Imax], p_target)
+        VtopVd                   = 1.6 * (lognormal_quantile_from_median_cv(Vtop50, Vrms_funderingVars_r[Imax], 0.95))
+        VtopFdom                = VtopFdoms_r[Imax]
         
-        Vmax_funderingMu  = Vmax_funderingMus[Imax]
-        Vmax_funderingSig = Vmax_funderingMu * Vmax_funderingVars[Imax]
-        Vmax_funderingDir = Vmax_funderingDirs[Imax]
-        Vmax_funderingFdom = Vmax_funderingFdoms[Imax]
+        # === Maaiveld: Vrms 50 en p, plus spectraal 50 ===
+        # 50%-mediaan 
+        Vrms_maaiveldMu = np.exp(np.sum(np.log(Vrms_maaiveldMus_r) * w_i))
+        mu_m_p = lognormal_quantile_from_median_cv(Vrms_maaiveldMus_r,Vrms_maaiveldVars_r,p_target)
+        Vrms_maaiveldMuP = np.exp(np.sum(np.log(mu_m_p) * w_i))
+
+        # spectraal is gewoon het gemiddelde spectrum van alle treinen
+        n_bands = Vrms_maaiveldspectraal_r.shape[0]
+        Vrms_spectraal_mu = np.zeros(n_bands)
+        for k in range(n_bands):
+            mu_ki = Vrms_maaiveldspectraal_r[k, :]
+            mu_ki = np.where(mu_ki <= 0, 1e-11, mu_ki)  # voorkom log(0)
+            Vrms_spectraal_mu[k] = np.exp(np.sum(np.log(mu_ki) * w_i))
+
+        # === Vper 50 en p voor gebouw/vloer ===
+        # VperMus_r[i,:] is per treintype (dag, avond, nacht), VperVars_r idem
+        # We nemen de maatgevende treinklasse voor gebouw op basis van Vrms_vloerMus_r
+        Imax_vloer = np.argmax(Vrms_vloerMus_r)
+        Maatgevende_klasse_vloer = str(treinklasse[Imax_vloer])
+        VmaxFdom = Vrms_vloerFdoms_r[Imax_vloer]
         
-        Vrms_maaiveldMu   = np.max(Vrms_maaiveldMus[Index])
-        Imax              = Index[np.argmax(Vrms_maaiveldMus[Index])]  
-        Vrms_maaiveldSig  = Vrms_maaiveldVars[Imax] * Vrms_maaiveldMu
+        # === Vper 50  ===
+        VperSigs = VperVars_r * VperMus_r                     
+        num = np.sum(VperSigs**2 * VperMus_r**2, axis=0)      
+        den = np.sum(1e-18 + VperMus_r**2, axis=0)
+        VperSig = np.sqrt(num / den)                          
+        Vper50  = np.sqrt(np.sum(VperMus_r**2, axis=0) +
+                          np.sum(VperSigs**2, axis=0) - VperSig**2)  
         
-        VmaxMu            = np.round(VmaxMu,            decimals=2)
-        VmaxSig           = np.round(VmaxSig,           decimals=3)
-        Vrms_maaiveldMu   = np.round(Vrms_maaiveldMu,   decimals=2)
-        Vrms_maaiveldSig  = np.round(Vrms_maaiveldSig,  decimals=3)
-        #stijfheidsratioZ  = np.round(stijfheidsratioZ,  decimals=2)
-        VtopMu            = np.round(VtopMu,            decimals=2)
-        VtopSig           = np.round(VtopSig,           decimals=3)
-        VtopVd            = np.round(VtopVd,            decimals=2)
-        VperMu            = np.round(VperMu,            decimals=3)
-        VperSig           = np.round(VperSig,           decimals=4)
-        Vmax_funderingMu  = np.round(Vmax_funderingMu,  decimals=2)
-        Vmax_funderingSig = np.round(Vmax_funderingSig, decimals=3)
-        Varcoef           = np.round(Varcoef,           decimals=2)
-        Varcoef_maaiveld  = np.round(Varcoef_maaiveld,  decimals=2)
-        Varcoef_fundering = np.round(Varcoef_fundering, decimals=2)
-    else:
-        VmaxMu            = np.zeros(1)
-        VmaxSig           = np.zeros(1)
-        Vrms_maaiveldMu   = np.zeros(1)
-        Vrms_maaiveldSig  = np.zeros(1)
-        VtopMu            = np.zeros(1)
-        VtopSig           = np.zeros(1)
-        VtopVd            = np.zeros(1)
-        VperMu            = np.zeros(3)
-        VperSig           = np.zeros(3)
-        Vmax_funderingMu  = np.zeros(1)
-        Vmax_funderingSig = np.zeros(1)   
-        Varcoef           = np.zeros(3)
-        Varcoef_maaiveld  = np.zeros(3)
-        Varcoef_fundering = np.zeros(3)
-        VmaxDir           = ''
-        VmaxFdom          = ''
-        VtopDir           = ''
-        VtopFdom          = ''
-        Vmax_funderingDir = ''
-        Vmax_funderingFdom = ''
-        
-    Maaiveld  = {'Vrms':           Vrms_maaiveldMu.item(0), 
-                    'Vrms_sigma':     Vrms_maaiveldSig.item(0),
-                    'variatiecoeffs': Varcoef_maaiveld.tolist()}          # op termijn hier baan-bodem interactie
-    Fundering = {'Vmax':           Vmax_funderingMu.item(0),
-                    'Vmax_sigma':     Vmax_funderingSig.item(0),
-                    'Vtop':           VtopMu.item(0),
-                    'Vtop_sigma':     VtopSig.item(0),
-                    'Vtop_Vd':        VtopVd.item(0),
-                    'Vtop_Dir':       VtopDir,
-                    'Vtop_Fdom':      VtopFdom,
-                    'Vmax_Dir':       Vmax_funderingDir,
-                    'Vmax_Fdom':      Vmax_funderingFdom,
-                    'variatiecoeffs': Varcoef_fundering.tolist()}
-    Gebouw    = {'Vmax':           VmaxMu.item(0),       # tolist maakt van np array een gewone array ?
-                    'Vmax_sigma':     VmaxSig.item(0),
-                    'Vper':           VperMu.tolist(),
-                    'Vper_sigma':     VperSig.tolist(),
-                    'Vmax_Dir':       VmaxDir,
-                    'Vmax_Fdom':      VmaxFdom,    
-                    'variatiecoeffs': Varcoef.tolist()}
+        CV_per = VperSig / Vper50                             # gecombineerde CV per dagdeel
+        Vperp  = lognormal_quantile_from_median_cv(Vper50, CV_per, p_target)
+
+
+        # Maatgevende klasse fundering 
+        Imax_fundering = np.argmax(Vrms_funderingMus_r)
+        Maatgevende_klasse_fundering = str(treinklasse[Imax_fundering])
+        Vmax_funderingFdom           = Vrms_funderingFdoms_r[Imax_fundering]
     
-    Resultaten = {'Maaiveld': Maaiveld, 'Fundering': Fundering, 'Gebouw': Gebouw}  
+        # Maatgevende klasse maaiveld 
+        Imax_maaiveld = np.argmax(Vrms_maaiveldMus_r)
+        Maatgevende_klasse_maaiveld = str(treinklasse[Imax_maaiveld])
         
+        # Afronden
+        Vrms_maaiveldMu  = np.round(Vrms_maaiveldMu, 2)
+        Vrms_maaiveldMuP = np.round(Vrms_maaiveldMuP, 2)
+        Vrms_spectraal_mu = np.round(Vrms_spectraal_mu, 3)
+
+        Vmax50_gebouw    = np.round(Vmax50_gebouw, 2)
+        Vmaxp_gebouw     = np.round(Vmaxp_gebouw, 2)
+        Vmax50_fundering = np.round(Vmax50_fundering, 2)
+        Vmaxp_fundering  = np.round(Vmaxp_fundering, 2)
+        Vtop50      = np.round(Vtop50, 2)
+        Vtopp        = np.round(Vtopp, 2)
+        VtopVd  = np.round(VtopVd, 2)
+
+        Vper50  = np.round(Vper50, 3)
+        Vperp   = np.round(Vperp, 3)
+        Aantaltreinen        = np.round(Aantaltreinen, 1)
+        Aantaltreinen_dagdeel = np.round(Aantaltreinen_dagdeel, 1)
+
+    else:
+        # Lege output
+        Aantaltreinen        = np.zeros(1)
+        Aantaltreinen_dagdeel = np.zeros(3)
+
+        Vrms_maaiveldMu  = np.zeros(1)
+        Vrms_maaiveldMuP = np.zeros(1)
+        Vrms_spectraal_mu = np.zeros(6)
+
+        Vmax50_gebouw    = np.zeros(1)
+        Vmaxp_gebouw     = np.zeros(1)
+        Vmax50_fundering = np.zeros(1)
+        Vmaxp_fundering  = np.zeros(1)
+        Vtop50           = np.zeros(1)
+        Vtopp            = np.zeros(1)
+        VtopVd  = np.zeros(1)
+
+        Vper50  = np.zeros(3)
+        Vperp   = np.zeros(3)
+        VmaxFdom = ''
+        VtopFdom = ''
+        Vmax_funderingFdom = ''
+        Maatgevende_klasse_fundering = ''
+        Maatgevende_klasse_maaiveld = ''
+        Maatgevende_klasse_vloer = ''
+
+    # Overzicht
+    Aantaltreinen_dic = {
+        'Aantaltreinen_pw': Aantaltreinen.item(0),
+        'Aantaltreinen_dag': Aantaltreinen_dagdeel.item(0),
+        'Aantaltreinen_avond': Aantaltreinen_dagdeel.item(1),
+        'Aantaltreinen_nacht': Aantaltreinen_dagdeel.item(2)
+    }
+
+    Maaiveld = {
+        'Vrms_50': Vrms_maaiveldMu.item(0),
+        'Vrms_p': Vrms_maaiveldMuP.item(0),
+        'Maatgevende_cat': Maatgevende_klasse_maaiveld,
+        'Vrms_spectraal_50': Vrms_spectraal_mu.tolist()
+    }
+
+    Fundering = {
+        'Vmax_50': Vmax50_fundering.item(0),
+        'Vmax_p': Vmaxp_fundering.item(0),
+        'Maatgevende_cat': Maatgevende_klasse_fundering,
+        'Vtop_50': Vtop50.item(0),        
+        'Vtop_p': Vtopp.item(0),      
+        'Vtop_Vd': VtopVd.item(0),
+        'Vtop_Fdom': VtopFdom,
+        'Vmax_Fdom': Vmax_funderingFdom
+    }
+
+    Gebouw = {
+        'Vmax_50': Vmax50_gebouw.item(0),
+        'Vmax_p': Vmaxp_gebouw.item(0),
+        'Maatgevende_cat': Maatgevende_klasse_vloer,
+        'Vper_50': Vper50.tolist(),
+        'Vper_p': Vperp.tolist(),
+        'Vmax_Fdom': VmaxFdom
+    }
+
+    Resultaten = {
+        'Overzicht': Aantaltreinen_dic,
+        'Maaiveld': Maaiveld,
+        'Fundering': Fundering,
+        'Gebouw': Gebouw
+    }
     return Resultaten
 
-
 def deformule(Bron,FEM,Hgebouw,Overig):
-     
+    ## dit is de hoofd functie
     # wat invoer uitpakken (rest gaat direct naar subfuncties)
+    p_target = float(Overig.get("p", 0.8)) # scalar met 0.8 als default
     snelheid = np.array(Overig["snelheid"])   # met lengte aantaltreintypes
-    Vd       = bool(Overig["Vd"])         # boolean, switch
+    Vd       = bool(Overig["Vd"])             # boolean, switch
     R        = np.array(Overig["R"])          # afstand, scalar
     CgeoZ    = np.array(Overig["CgeoZ"])      # 1x6
     CgeoX    = np.array(Overig["CgeoX"])      # 1x6
@@ -385,6 +483,8 @@ def deformule(Bron,FEM,Hgebouw,Overig):
 
     if "brontype" in Overig:
         brontype = Overig["brontype"] # met lengte aantal afstanden, dus voorlopig 1
+        if isinstance(brontype, list): # unwrap naar scalar
+            brontype = brontype[0]
     else:
         brontype = 1
         print('Warning: brontype niet opgegeven, dus we gaan uit van doorgaand spoor')
@@ -407,11 +507,10 @@ def deformule(Bron,FEM,Hgebouw,Overig):
     if not(isinstance(treinklasse,list)):
         treinklasse=[treinklasse]
 
-    if len(treinklasse)==0:         
+    if len(treinklasse)==0:
         treinklasse = [0]   # 0 = onbekend / alles, 1 = reizigers 2= goederen
-
     elif len(treinklasse)>1 and (0 in treinklasse):   # gekke situatie, mag niet
-        exit(204) 
+        exit(204)
 
     if len(treinklasse)>1 and not(len(treinklasse)==aantaltreintypes):
         exit(205)
@@ -424,132 +523,145 @@ def deformule(Bron,FEM,Hgebouw,Overig):
         if len(Bron)==1: # dan blijkbaar zelfde trein bij verschillende snelheden
             for treinnr in range(aantaltreintypes-1):
                 Bron.append(Bron[0])
-
         elif  aantaltreintypes==1: # blijkbaar meerdere treintypes met zelfde snelheid
             aantaltreintypes = len(Bron)
             snelheid = np.ones(aantaltreintypes)*snelheid
-
         else:
             exit(201)
 
-    totaalaantaltreinen = np.zeros(aantaltreintypes)      # per type
+    totaalaantaltreinen = np.zeros(aantaltreintypes)
+
+    # per type
     aantaltreinen       = np.zeros([aantaltreintypes,3])  # per type, per dagdeel
 
-    if aantaltreintypes>1: 
+    if aantaltreintypes>1:
         if np.ndim(aantaltreinenPW)==2:
             if np.size(aantaltreinenPW,axis=0)==aantaltreintypes and np.size(aantaltreinenPW,axis=1)==3:
                 aantaltreinen       = aantaltreinenPW
-                totaalaantaltreinen = np.sum(aantaltreinen,axis=1) 
+                totaalaantaltreinen = np.sum(aantaltreinen,axis=1)
             elif np.size(aantaltreinenPW,axis=0)==1 or np.size(aantaltreinenPW,axis=1)==1: # vector of zelfs scalar
                 aantaltreinenPW = aantaltreinenPW[0]  # bij de volgende if verder bestuderen.
             else: # something rotten in the state of Denmark
                 exit(202)
-        
-        if np.ndim(aantaltreinenPW)<2: # probleem: geen 2D array maar een 1D of een scalar
-            if len(aantaltreinenPW)==1: # scalar zelfs
-                for treinnr in range(aantaltreintypes):
-                    totaalaantaltreinen[treinnr] = aantaltreinenPW/aantaltreintypes # ik interpreteer dat we aantal treinen maar moeten gaan verdelen
-                    aantaltreinen[treinnr] = np.array([12,4,2])*totaalaantaltreinen[treinnr]/18
-            else: # array maar met wat er in?
-                if len(aantaltreinenPW)==3 and not(aantaltreintypes==3): # array van dagdelen
+
+            if np.ndim(aantaltreinenPW)<2: # probleem: geen 2D array maar een 1D of een scalar
+                if len(aantaltreinenPW)==1: # scalar zelfs
                     for treinnr in range(aantaltreintypes):
-                        aantaltreinen[treinnr] = aantaltreinenPW/aantaltreintypes
-                    totaalaantaltreinen = np.sum(aantaltreinen,axis=1)   
-                elif len(aantaltreinenPW)==aantaltreintypes and not(aantaltreintypes==3): # array van treintupen
-                    totaalaantaltreinen = aantaltreinenPW
-                    for treinnr in range(aantaltreintypes):
+                        totaalaantaltreinen[treinnr] = aantaltreinenPW/aantaltreintypes # ik interpreteer dat we aantal treinen maar moeten gaan verdelen
                         aantaltreinen[treinnr] = np.array([12,4,2])*totaalaantaltreinen[treinnr]/18
-                else:
-                    exit(202)  # 3 getallen bij 3 treintypes, onduidelijk hoe te interpreteren    
-    else:
+                else: # array maar met wat er in?
+                    if len(aantaltreinenPW)==3 and not(aantaltreintypes==3): # array van dagdelen
+                        for treinnr in range(aantaltreintypes):
+                            aantaltreinen[treinnr] = aantaltreinenPW/aantaltreintypes
+                        totaalaantaltreinen = np.sum(aantaltreinen,axis=1)
+                    elif len(aantaltreinenPW)==aantaltreintypes and not(aantaltreintypes==3): # array van treintupen
+                        totaalaantaltreinen = aantaltreinenPW
+                        for treinnr in range(aantaltreintypes):
+                            aantaltreinen[treinnr] = np.array([12,4,2])*totaalaantaltreinen[treinnr]/18
+                    else:
+                        exit(202)  # 3 getallen bij 3 treintypes, onduidelijk hoe te interpreteren
+        else:
+            if np.ndim(aantaltreinenPW)<2: # repareren
+                aantaltreinenPW = np.expand_dims(aantaltreinenPW,axis=0)
+            if np.size(aantaltreinenPW,axis=1)==1:   # scalar, ik verdeel ze over de dagdelen, met reizigersritme
+                totaalaantaltreinen[0] = aantaltreinenPW[0,0]
+                aantaltreinen[0] = np.array([12,4,2])*aantaltreinenPW[0,0]/18
+            elif np.size(aantaltreinenPW,axis=1)==3:    # array van dagdelen
+                totaalaantaltreinen[0] = np.sum(aantaltreinenPW[0])
+                aantaltreinen = aantaltreinenPW
+            else:
+                exit(203) # verkeerde lengte van een input
+
+    else: # één treintype
         if np.ndim(aantaltreinenPW)<2: # repareren
             aantaltreinenPW = np.expand_dims(aantaltreinenPW,axis=0)
-        if np.size(aantaltreinenPW,axis=1)==1:   # scalar, ik verdeel ze over de dagdelen, met reizigersritme
+        if np.size(aantaltreinenPW,axis=1)==1:   # scalar
             totaalaantaltreinen[0] = aantaltreinenPW[0,0]
             aantaltreinen[0] = np.array([12,4,2])*aantaltreinenPW[0,0]/18
-        elif np.size(aantaltreinenPW,axis=1)==3:    # array van dagdelen
+        elif np.size(aantaltreinenPW,axis=1)==3: # dagdelen
             totaalaantaltreinen[0] = np.sum(aantaltreinenPW[0])
             aantaltreinen = aantaltreinenPW
         else:
-            exit(203) # verkeerde lengte van een input
-     
-    if isinstance(R, list):         # indien scalar, dan list van maken
+            exit(203)
+
+    if isinstance(R, list):
         aantalafstanden = len(R)   # doen we nu nog nix mee, zal UI nu moeten doen
     else:
         R = [R]
         aantalafstanden = 1
     if aantalafstanden>1:
         exit(206)
-        
+
     aantalScenarios  = len(scenarioKansen)
+
     axi2lineExponent = (1-np.sqrt(2))/np.sqrt(8)
     if R[0]<25 or not brontype==1:
         axi2line = 1
     else:
-        axi2line = (25/R[0])**(axi2lineExponent) 
+        axi2line = (25/R[0])**(axi2lineExponent)
 
-            
-    VmaxMus             = np.zeros(aantaltreintypes)
-    VmaxVars            = np.zeros(aantaltreintypes)
-    VmaxDirs            = []
-    VmaxFdoms           = [] 
-    VperMus             = np.zeros([aantaltreintypes,3])
-    VperVars            = np.zeros([aantaltreintypes,3])
-    VtopMus             = np.zeros(aantaltreintypes)
-    VtopVars            = np.zeros(aantaltreintypes)
-    VtopDirs            = []
-    VtopFdoms           = []
-    Vrms_maaiveldMus    = np.zeros(aantaltreintypes)
-    Vrms_maaiveldVars   = np.zeros(aantaltreintypes)
-    Vmax_funderingMus   = np.zeros(aantaltreintypes)
-    Vmax_funderingVars  = np.zeros(aantaltreintypes)
-    Vmax_funderingDirs  = []
-    Vmax_funderingFdoms = [] 
-    # resp. Bronkracht, Bron-bodem interactie, Totale Bron, Bodem, Bodem-Gebouw, Totale gebouw:
-    Varcoefs            = np.zeros([aantaltreintypes,9])  
+    # Output-arrays per treintype
+    Vrms_maaiveldMus       = {'Z': np.zeros(aantaltreintypes), 'X': np.zeros(aantaltreintypes)}
+    Vrms_maaiveldVars      = {'Z': np.zeros(aantaltreintypes), 'X': np.zeros(aantaltreintypes)}
+    Vrms_maaiveldspectraal = {'Z': np.zeros([6, aantaltreintypes]), 'X': np.zeros([6, aantaltreintypes])}
     
+    Vrms_funderingMus      = {'Z': np.zeros(aantaltreintypes), 'X': np.zeros(aantaltreintypes)}
+    Vrms_funderingVars     = {'Z': np.zeros(aantaltreintypes), 'X': np.zeros(aantaltreintypes)}
+    Vrms_funderingFdoms    = {'Z': [], 'X': []}
+
+    Vrms_vloerMus          = {'Z': np.zeros(aantaltreintypes), 'X': np.zeros(aantaltreintypes)}
+    Vrms_vloerVars         = {'Z': np.zeros(aantaltreintypes), 'X': np.zeros(aantaltreintypes)}
+    Vrms_vloerFdoms        = {'Z': [], 'X': []}
+    
+    VperMus                = {'Z': np.zeros([aantaltreintypes, 3]), 'X': np.zeros([aantaltreintypes, 3])}
+    VperVars               = {'Z': np.zeros([aantaltreintypes, 3]), 'X': np.zeros([aantaltreintypes, 3])}
+   
+    VtopFdoms              = {'Z': [], 'X': []}
+    # resp. Bronkracht, Bron-bodem interactie, Totale Bron, Bodem, Bodem-Gebouw, Totale gebouw:
+    Varcoefs = {'Z': np.zeros([aantaltreintypes, 9]), 'X': np.zeros([aantaltreintypes, 9])}
+
     for treintypenr in range(aantaltreintypes):
+
         BronInfo = Bron[treintypenr]
+
         # constanten:
-        aantalBronnen    = len(BronInfo)    # aantal gevonden bronmetingen, grootte van Bron
-        VmaxMuss             = np.zeros(aantalScenarios)
-        VmaxVarss            = np.zeros(aantalScenarios)
-        VmaxDirss            = []
-        VmaxFdomss           = [] 
-        VperMuss             = np.zeros([3,aantalScenarios])
-        VperVarss            = np.zeros([3,aantalScenarios])
-        VtopMuss             = np.zeros(aantalScenarios)
-        VtopVarss            = np.zeros(aantalScenarios)
-        VtopDirss            = []
-        VtopFdomss           = []
-        Vrms_maaiveldMuss    = np.zeros(aantalScenarios)
-        Vrms_maaiveldVarss   = np.zeros(aantalScenarios)
-        Vmax_funderingMuss   = np.zeros(aantalScenarios)
-        Vmax_funderingVarss  = np.zeros(aantalScenarios)
-        Vmax_funderingDirss  = []
-        Vmax_funderingFdomss = [] 
-        Varcoefss            = np.zeros([9,aantalScenarios])
+        aantalBronnen = len(BronInfo)    # aantal gevonden bronmetingen, grootte van Bron
         
-        # vertaalspoorligging (bij 130km/uur) naar snelheid van deze trein 
+        Vrms_maaiveldMuss  = {'Z': np.zeros(aantalScenarios), 'X': np.zeros(aantalScenarios)}
+        Vrms_maaiveldVarss = {'Z': np.zeros(aantalScenarios), 'X': np.zeros(aantalScenarios)}
+        Vrms_maaiveldspectraal_s = {'Z': np.zeros([6, aantalScenarios]), 'X': np.zeros([6, aantalScenarios])}
+        
+        Vrms_funderingMuss   = {'Z': np.zeros(aantalScenarios), 'X': np.zeros(aantalScenarios)}
+        Vrms_funderingVarss       = {'Z': np.zeros(aantalScenarios), 'X': np.zeros(aantalScenarios)}
+        Vrms_funderingFdomss      = {'Z': [], 'X': []}
+
+        Vrms_vloerMuss           = {'Z': np.zeros(aantalScenarios), 'X': np.zeros(aantalScenarios)}
+        Vrms_vloerVarss           = {'Z': np.zeros(aantalScenarios), 'X': np.zeros(aantalScenarios)}
+        Vrms_vloerFdomss                = {'Z': [], 'X': []}
+        
+        VperMuss      = {'Z': np.zeros([3, aantalScenarios]), 'X': np.zeros([3, aantalScenarios])}
+        VperVarss     = {'Z': np.zeros([3, aantalScenarios]), 'X': np.zeros([3, aantalScenarios])}
+       
+        VtopFdomss    = {'Z': [], 'X': []}
+
+        Varcoefss = {'Z': np.zeros([9, aantalScenarios]), 'X': np.zeros([9, aantalScenarios])}
+
+        # vertaal spoorligging (bij 130km/uur) naar snelheid van deze trein
         CgeoZtrein = shiftCgeoSpectrum(CgeoZ,130,snelheid[treintypenr])
         CgeoXtrein = shiftCgeoSpectrum(CgeoX,130,snelheid[treintypenr])
-        #print(CgeoZtrein)
-        
-        for scenario in range(aantalScenarios):
+
+        for scenario in range(aantalScenarios): 
             FEMscenario     = FEM[scenario]
             HgebouwScenario = Hgebouw[scenario]
-            Y           = np.array(FEMscenario["Y"])             # 1x6 uit FEM, naar ontvangpunt
+            Y           = np.array(FEMscenario["Y"])
             Y_ratio     = np.array(FEMscenario["Y_ratio"])       # 1x6
             varY        = np.array(FEMscenario["var_Y"])         # 6x6 covariantiecoefficient
-            varY_ratio  = np.array(FEMscenario["var_Y_ratio"])   # nog neit in gebruik
-            
+
             # van covariantiecoefficienten echte covariantiematrices maken
             cov_Y       = np.ones([6,6]) * np.transpose(varY[np.newaxis]) * varY # maximale relaties tussen banden
-            cov_Y_ratio = np.ones([6,6]) * np.transpose(varY_ratio[np.newaxis]) * varY_ratio # maximale relaties tussen banden
 
-            
-            # Eerst maar eens de brongegevens bepalen, door ze te kiezen uit de gemeten bronnen kiezen
-            if aantalBronnen==1:    # dan kiezen we nu die meting, in feite zonder de bronkracht te modificeren
+            # brongegevens kiezen
+            if aantalBronnen==1:
                 BronIdxHoogLaag  = [0,0]
                 sZ     = np.ones(6)
                 sX     = np.ones(6)
@@ -557,282 +669,272 @@ def deformule(Bron,FEM,Hgebouw,Overig):
                 covar_sX = np.zeros([6,6])
             elif aantalBronnen==2:
                 BronIdxHoogLaag = [0,1]
-                DictOut   = Stijfheidsratio(FEMscenario,BronInfo,BronIdxHoogLaag)  # structure: stijfheidsratio.x (1x6) stijfheidsratio.z (1x6)
+                DictOut   = Stijfheidsratio(FEMscenario,BronInfo,BronIdxHoogLaag)
                 sZ        = DictOut['muZ']
                 sX        = DictOut['muX']
                 covar_sZ  = DictOut['covarZ']
                 covar_sX  = DictOut['covarX']
-            else:                    # >2 cases, we gaan per band de dichtstbij omliggende kiezen, wel tricky eigenlijk
+            else:
                 Yo   = np.array(FEMscenario["Yo"])
                 afstand = np.zeros(aantalBronnen)
                 for i1 in range(aantalBronnen):
-                   BronIn = BronInfo[i1]
-                   Zo   = np.array(BronIn["Zo"]) 
-                   afstand[i1] = np.mean(np.log(Yo[1:5]*Zo[1:5]))
+                    BronIn = BronInfo[i1]
+                    Zo   = np.array(BronIn["Zo"])
+                    afstand[i1] = np.mean(np.log(Yo[1:5]*Zo[1:5]))
                 afstand = np.argsort(abs(afstand))
                 BronIdxHoogLaag = afstand[range(2)]
 
-                DictOut   = Stijfheidsratio(FEMscenario,BronInfo,BronIdxHoogLaag)  # structure: stijfheidsratio.x (1x6) stijfheidsratio.z (1x6)
+                DictOut   = Stijfheidsratio(FEMscenario,BronInfo,BronIdxHoogLaag)
                 sZ        = DictOut['muZ']
                 sX        = DictOut['muX']
                 covar_sZ  = DictOut['covarZ']
                 covar_sX  = DictOut['covarX']
-            
-            # dan de bronkracht corrigeren cq vaststellen
-            DictOut = Bronkracht(BronInfo,BronIdxHoogLaag,sZ,sX,covar_sZ,covar_sX,snelheid[treintypenr])          # structure F:   F.x,F.z
+
+            # bronkracht corrigeren cq vaststellen
+            DictOut = Bronkracht(BronInfo,BronIdxHoogLaag,sZ,sX,covar_sZ,covar_sX,snelheid[treintypenr])
             FZ      = DictOut['muZ']
             FX      = DictOut['muX']
             cov_FZ  = DictOut['covZ']     # covariantiecoefficient
             cov_FX  = DictOut['covX']
 
-            # bepalen van totale onzekerheid in bron
-            maxZ = np.sqrt(sum(FZ**2))    # 5% herstel van verlies door octaafbanddecompositie
-            maxX = np.sqrt(sum(FX**2))    # en van meters/s naar mm/s
-            if maxZ>=maxX:
-                DictOut = RSSmetCovarLognormaal(FZ,cov_FZ)
-            else:
-                DictOut = RSSmetCovarLognormaal(FX,cov_FX)
-            Varcoefss[1,scenario] = DictOut['var']      # totale bron onzekerheid
-            
-            # F en Y samenbrengen tot Vrms_maaiveld (de kernformule)
-            Vrms_maaiveldZ     = FZ * CgeoZtrein * Y *           axi2line
-            Vrms_maaiveldX     = FX * CgeoXtrein * Y * Y_ratio * axi2line
-            cov_Vrms_maaiveldZ = CovariantProduct(FZ*CgeoZtrein, cov_FZ, Y*axi2line,         cov_Y)
-            cov_Vrms_maaiveldX = CovariantProduct(FX*CgeoXtrein, cov_FX, Y*axi2line*Y_ratio, cov_Y)
-            
-            # uitvoer van maaiveldniveau, tbv toekomstige regelgeving
-            maxZ = np.sqrt(sum(Vrms_maaiveldZ**2))*1.05*1e3    # 5% herstel van verlies door octaafbanddecompositie
-            maxX = np.sqrt(sum(Vrms_maaiveldX**2))*1.05*1e3    # en van meters/s naar mm/s
-            if maxZ>=maxX:
-                DictOut = RSSmetCovarLognormaal(Vrms_maaiveldZ,cov_Vrms_maaiveldZ)
+            # verwerking per richting
+            for richting in ['Z', 'X']:
+                if richting == 'Z':
+                    Vrms_maaiveld = FZ * CgeoZtrein * Y * axi2line # kernformule
+                    cov_Vrms_maaiveld = CovariantProduct(FZ * CgeoZtrein, cov_FZ, Y * axi2line, cov_Y)
+                    DictOut= RSSmetCovarLognormaal(FZ, cov_FZ)
+                    dW = dWk
+                    vloer_indices = [0, 1, 2]
+                    vloer_keys = ['Hzz1', 'Hzz2', 'Hzx']
+                    vloer_cov_keys = ['cov_Hzz1', 'cov_Hzz2', 'cov_Hzx']
+                    fundering_key = 'Hfzz'
+                    fundering_cov_key = 'cov_Hfzz'
+                else:
+                    Vrms_maaiveld = FX * CgeoXtrein * Y * Y_ratio * axi2line
+                    cov_Vrms_maaiveld = CovariantProduct(FX * CgeoXtrein, cov_FX, Y * axi2line * Y_ratio, cov_Y)
+                    DictOut = RSSmetCovarLognormaal(FX, cov_FX)
+                    dW = dWd
+                    vloer_indices = [3]      # Alleen xx
+                    vloer_keys = ['Hxx']
+                    vloer_cov_keys = ['cov_Hxx']
+                    fundering_key = 'Hfxx'
+                    fundering_cov_key = 'cov_Hfxx'
 
-            else:
-                DictOut = RSSmetCovarLognormaal(Vrms_maaiveldX,cov_Vrms_maaiveldX)
+                # Onzekerheid in bron (per richting)
+                Varcoefss[richting][1, scenario] = DictOut['var'] # bron onzekerheid per richting
 
-            Vrms_maaiveldMuss[scenario]  = DictOut['mu'] * 1.05*1e3
-            Vrms_maaiveldVarss[scenario] = DictOut['var']  
-            
-            # bijdrage bodemvoortplankng aan totale onzekerheid
-            Varcoefverschil = Vrms_maaiveldVarss[scenario]**2 - Varcoefss[1,scenario]**2
-            Varcoefss[2,scenario] = np.sign(Varcoefverschil) * np.sqrt(np.abs(Varcoefverschil))
-            
-            # combineren met Hgebouw tot Vrms_vloer
-            # Vrms_vloer 1x4, resp. z1, z2, x1 en x2
-            Vrms_vloerMu   = np.zeros(4)
-            Vrms_vloerVar  = np.zeros(4)
-            Vrms_overdrVar = np.zeros(4)
-            Vrms_gebouwVar = np.zeros(4)
-            Vrms_bronVar   = np.zeros(4)
-            Vrms_bodemVar = np.zeros(4)
-            
-            DominanteBand = [0,0,0,0]
-            var_Vrms_maaiveldZ = np.diagonal(cov_Vrms_maaiveldZ) # quick fix, liever straks de hele covar Vloer
-            var_Vrms_maaiveldX = np.diagonal(cov_Vrms_maaiveldX)
-            
-            # Vertikale maaiveldtrillingen naar de vloer (3 paden)
-            Vmu        =  Vrms_maaiveldZ * dWk
-            #Vvar   = (var_Vrms_maaiveldZ * dWk)**2  # b9g question: dF en zo: 1 of 2 keer sig?  ik ga nu uit van 1 keer sig...
-            Vvariantie =  (var_Vrms_maaiveldZ * Vmu)**2
-            # ten behoeve van bijdrage van bron aan onzekerheid
-            Fmu        =  FZ * CgeoZtrein * Y*axi2line
-            Fvariantie = (FZ * CgeoZtrein * np.diagonal(cov_FZ))**2 *  Y**2*axi2line**2
+                # Uitvoer maaiveld
+                Vrms_maaiveldspectraal_s[richting][:, scenario] = Vrms_maaiveld * 1e3 
 
-            # Vrms_vloer z1:
-            Hmu     = np.array(HgebouwScenario["Hzz1"])
-            Hcovar  = np.array(HgebouwScenario["cov_Hzz1"])   
-            DictOut = VloerLognormaal(Vmu,Vvariantie,Hmu,Hcovar)
-            Vrms_vloerMu[0]   = DictOut['mu']
-            Vrms_vloerVar[0]  = DictOut['var']
-            DominanteBand[0]  = DictOut['dominanteBand']
-            Vrms_overdrVar[0] = DictOut['varV']  # bron+overdracht
-            Vrms_gebouwVar[0] = DictOut['varH']  # gebouw
-            DictOut = VloerLognormaal(Fmu,Fvariantie,Hmu,Hcovar)
-            Vrms_bronVar[0]   = DictOut['varV']  # bron
-            
-            # Vrms_vloer z2:
-            Hmu     = np.array(HgebouwScenario["Hzz2"])
-            Hcovar  = np.array(HgebouwScenario["cov_Hzz2"])
-            DictOut = VloerLognormaal(Vmu,Vvariantie,Hmu,Hcovar)
-            Vrms_vloerMu[1]  = DictOut['mu']
-            Vrms_vloerVar[1] = DictOut['var']
-            DominanteBand[1] = DictOut['dominanteBand']
-            Vrms_overdrVar[1] = DictOut['varV']  # bron+overdracht
-            Vrms_gebouwVar[1] = DictOut['varH']  # gebouw
-            DictOut = VloerLognormaal(Fmu,Fvariantie,Hmu,Hcovar)
-            Vrms_bronVar[1]   = DictOut['varV']  # bron
+                DictOut_mu = RSSmetCovarLognormaal(Vrms_maaiveld, cov_Vrms_maaiveld)
+                Vrms_maaiveldMuss[richting][scenario]  = DictOut_mu['mu'] * 1.05 * 1e3 # 5 procent herstel
+                Vrms_maaiveldVarss[richting][scenario] = DictOut_mu['var']
 
-            # Vrms_vloer zx:
-            Vmu        =  Vrms_maaiveldZ * dWd
-            Vvariantie =  (var_Vrms_maaiveldZ * Vmu)**2
-            Hmu     = np.array(HgebouwScenario["Hzx"])
-            Hcovar  = np.array(HgebouwScenario["cov_Hzx"])
-            DictOut = VloerLognormaal(Vmu,Vvariantie,Hmu,Hcovar)
-            Vrms_vloerMu[2]  = DictOut['mu']
-            Vrms_vloerVar[2] = DictOut['var']
-            DominanteBand[2] = DictOut['dominanteBand']
-            Vrms_overdrVar[2] = DictOut['varV']  # bron+overdracht
-            Vrms_gebouwVar[2] = DictOut['varH']  # gebouw
-            DictOut = VloerLognormaal(Fmu,Fvariantie,Hmu,Hcovar)
-            Vrms_bronVar[2]   = DictOut['varV']  # bron
+                Varcoefverschil = Vrms_maaiveldVarss[richting][scenario]**2 - Varcoefss[richting][1, scenario]**2
+                Varcoefss[richting][2, scenario] = np.sign(Varcoefverschil) * np.sqrt(np.abs(Varcoefverschil))
+
+                # === combineren met Hgebouw tot Vrms_vloer ===
+                n_vloer = len(vloer_indices)
+                Vrms_vloerMu   = np.zeros(n_vloer)
+                Vrms_vloerVar  = np.zeros(n_vloer)
+                Vrms_overdrVar = np.zeros(n_vloer)
+                Vrms_gebouwVar = np.zeros(n_vloer)
+                Vrms_bronVar   = np.zeros(n_vloer)
+                DominanteBand  = [0]*n_vloer
+                var_Vrms_maaiveld = np.diagonal(cov_Vrms_maaiveld)
+
+                if richting == 'Z':
+                    Fmu = FZ * CgeoZtrein * Y * axi2line
+                    Fvariantie = (FZ * CgeoZtrein * np.diagonal(cov_FZ))**2 * Y**2 * axi2line**2
+                else:
+                    Fmu = FX * CgeoXtrein * Y * axi2line * Y_ratio
+                    Fvariantie = (FX * CgeoXtrein * np.diagonal(cov_FX))**2 * Y**2 * axi2line**2 * Y_ratio**2
+
+                for i, (key, covkey) in enumerate(zip(vloer_keys, vloer_cov_keys)):
+                    if richting == 'Z' and i == 2:  # zx
+                        Vmu = Vrms_maaiveld * dWd
+                    else:
+                        Vmu = Vrms_maaiveld * dW
+                    Vvariantie = (var_Vrms_maaiveld * Vmu)**2
+                    Hmu = np.array(HgebouwScenario[key])
+                    Hcovar = np.array(HgebouwScenario[covkey])
+                    DictOut = VloerLognormaal(Vmu, Vvariantie, Hmu, Hcovar)
+                    Vrms_vloerMu[i]   = DictOut['mu']
+                    Vrms_vloerVar[i]  = DictOut['var']
+                    DominanteBand[i]  = DictOut['dominanteBand']
+                    Vrms_overdrVar[i] = DictOut['varV'] # bron+overdracht
+                    Vrms_gebouwVar[i] = DictOut['varH'] # gebouw
+
+                    DictOut = VloerLognormaal(Fmu, Fvariantie, Hmu, Hcovar)
+                    Vrms_bronVar[i] = DictOut['varV'] # bron
+
+                # We nemen het maximum van de trilvormen voor Z en 1 voor X
+                VrmsvloerMax = np.max(Vrms_vloerMu)
+                Imax = np.argmax(Vrms_vloerMu)
+
+                Vrms_vloerMuss[richting][scenario] = VrmsvloerMax * 1e3
+
+                # spreiding is die van de dominante trillingsvorm
+                Vrms_vloerVarss[richting][scenario] = Vrms_vloerVar[Imax]
+                VarcoefbijdrageBron   = Vrms_bronVar[Imax]
+                VarcoefbijdrageOverdr = Vrms_overdrVar[Imax]
+                VarcoefbijdrageGebouw = Vrms_gebouwVar[Imax]
+
+                Varcoefss[richting][6, scenario] = VarcoefbijdrageBron
+                Varcoef2verschil = VarcoefbijdrageOverdr**2 - VarcoefbijdrageBron**2
+                Varcoefss[richting][7, scenario] = np.sqrt(abs(Varcoef2verschil)) * np.sign(Varcoef2verschil)
+                Varcoefss[richting][8, scenario] = VarcoefbijdrageGebouw
+
+                frequenties = ['2 Hz', '4 Hz', '8 Hz', '16 Hz', '32 Hz', '63 Hz']
+                Vrms_vloerFdomss[richting].append(frequenties[DominanteBand[Imax]])
+
+                # Vper
+                VeffmaxMu = 1.95 * VrmsvloerMax * 1e3
+                x = np.linspace(.1, 10, 991)
+                PDF = np.exp(-(np.log(x) - np.log(VeffmaxMu))**2 / (.18)) / (x * .752)
+                aantalperiodes = [1440, 480, 960]
+                VperMu = np.zeros(3)
+                for dagdeel in range(3):
+                    dagdeelratio = aantaltreinen[treintypenr, dagdeel] / 7 / aantalperiodes[dagdeel]
+                    VperMu[dagdeel] = .1 * np.sqrt(dagdeelratio * np.sum(PDF * x**2))
+                VperVarss[richting][:, scenario] = Vrms_vloerVarss[richting][scenario]
+                VperMuss[richting][:, scenario] = VperMu
+
+                # === Fundering: Vrms_fundering en Vtop ===
+                Vrms_funderingMu   = np.zeros(1)
+                Vrms_funderingVar  = np.zeros(1)
+                DominanteBandFund  = [0]
+                DominanteBandFundA = [0]
+                Vrms_gebouwVar_f   = np.zeros(1)
+                Vrms_bodemVar_f    = np.zeros(1)
+                Vrms_bronVar_f     = np.zeros(1)
+
+                Vmu = Vrms_maaiveld
+                Vvariantie = (var_Vrms_maaiveld * Vmu)**2
+                Hmu = np.array(HgebouwScenario[fundering_key])
+                Hcovar = np.array(HgebouwScenario[fundering_cov_key])
+                DictOut = VloerLognormaal(Vmu, Vvariantie, Hmu, Hcovar)
+                Vrms_funderingMu[0]   = DictOut['mu']
+                Vrms_funderingVar[0]  = DictOut['var']
+                DominanteBandFund[0]  = DictOut['dominanteBand']
+                DominanteBandFundA[0] = DictOut['dominanteBandA']
+                Vrms_gebouwVar_f[0]   = DictOut['varH']
+                Vrms_bodemVar_f[0]    = DictOut['varV']
+
+                if richting == 'Z':
+                    Fmu = FZ * CgeoZtrein * Y * axi2line
+                    Fvariantie = (FZ * CgeoZtrein * np.diagonal(cov_FZ))**2 * Y**2 * axi2line**2
+                else:
+                    Fmu = FX * CgeoXtrein * Y * axi2line * Y_ratio
+                    Fvariantie = (FX * CgeoXtrein * np.diagonal(cov_FX))**2 * Y**2 * axi2line**2 * Y_ratio**2
+                DictOut = VloerLognormaal(Fmu, Fvariantie, Hmu, Hcovar)
+                Vrms_bronVar_f[0] = DictOut['varV']
+
+                Vrms_funderingMuss[richting][scenario] = Vrms_funderingMu[0] * 1e3
+                Vrms_funderingVarss[richting][scenario] = Vrms_funderingVar[0]
+
+                Varcoefss[richting][3, scenario] = Vrms_bronVar_f[0]
+                Varcoefss[richting][4, scenario] = Vrms_bodemVar_f[0]
+                Varcoefss[richting][5, scenario] = Vrms_gebouwVar_f[0]
+
+                VtopFdomss[richting].append(frequenties[DominanteBandFundA[0]])
+                Vrms_funderingFdomss[richting].append(frequenties[DominanteBandFund[0]])
+
+        # wrap up van de scenario's per treintypenr
+        for richting in ['Z', 'X']:
+            IndexDominanteScenario = np.argmax(scenarioKansen)
             
-            # Horizontale maaiveldtrillingen naar de vloer (1 pad)
-            Vmu    =  Vrms_maaiveldX * dWd
-            Vvariantie  =  (var_Vrms_maaiveldX * Vmu)**2
-            # ten behoeve van bijdrage van bron aan onzekerheid
-            Fmu        =  FX * CgeoX * Y*axi2line * Y_ratio
-            Fvariantie = (FX * CgeoX * np.diagonal(cov_FX))**2 * Y**2*axi2line**2 * Y_ratio**2
+            Vrms_vloerMus[richting][treintypenr]     = np.sum(Vrms_vloerMuss[richting] * scenarioKansen)
+            Vrms_vloerVars[richting][treintypenr]          = np.sum(Vrms_vloerVarss[richting] * scenarioKansen)
+            Vrms_vloerFdoms[richting].append               (Vrms_vloerFdomss[richting][IndexDominanteScenario])
             
-            # Vrms_vloer x2:
-            Hmu     = np.array(HgebouwScenario["Hxx"])
-            Hcovar  = np.array(HgebouwScenario["cov_Hxx"])
-            DictOut = VloerLognormaal(Vmu,Vvariantie,Hmu,Hcovar)
-            Vrms_vloerMu[3]  = DictOut['mu']
-            Vrms_vloerVar[3] = DictOut['var']
-            DominanteBand[3] = DictOut['dominanteBand']
-            Vrms_overdrVar[3] = DictOut['varV']  # bron+overdracht
-            Vrms_gebouwVar[3] = DictOut['varH']  # gebouw
-            DictOut = VloerLognormaal(Fmu,Fvariantie,Hmu,Hcovar)
-            Vrms_bronVar[3]   = DictOut['varV']  # bron
+            VperMus[richting][treintypenr]                 = np.sum(VperMuss[richting] * scenarioKansen, axis=1)
+            VperVars[richting][treintypenr]                = np.sum(VperVarss[richting] * scenarioKansen, axis=1)
+
+            VtopFdoms[richting].append                     (VtopFdomss[richting][IndexDominanteScenario])
             
-            # Maximum bepalen van de vier trilvormen
-            VrmsvloerMax = np.max(Vrms_vloerMu)
-            Imax         = np.argmax(Vrms_vloerMu)
+            Vrms_funderingMus[richting][treintypenr]       = np.sum(Vrms_funderingMuss[richting] * scenarioKansen)
+            Vrms_funderingVars[richting][treintypenr]      = np.sum(Vrms_funderingVarss[richting] * scenarioKansen)
+            Vrms_funderingFdoms[richting].append           (Vrms_funderingFdomss[richting][IndexDominanteScenario])
             
-            VeffmaxMu             = 1.95 * VrmsvloerMax * 1e3  # in mm/s
-            if totaalaantaltreinen[treintypenr]>=1:
-               VmaxMuss[scenario] = VeffmaxMu * np.exp(.3*stats.t.ppf(1-1/totaalaantaltreinen[treintypenr],np.round(totaalaantaltreinen[treintypenr])))
-            else:
-               VmaxMuss[scenario] = 0
-            # spreiding is die van dominante trilvorm
-            VmaxVarss[scenario]   = Vrms_vloerVar[Imax]        # dit moet echt 1x sigma zijn !
-            VarcoefbijdrageBron   = Vrms_bronVar[Imax]
-            VarcoefbijdrageOverdr = Vrms_overdrVar[Imax]
-            VarcoefbijdrageGebouw = Vrms_gebouwVar[Imax]
+            Vrms_maaiveldMus[richting][treintypenr]        = np.sum(Vrms_maaiveldMuss[richting] * scenarioKansen)
+            Vrms_maaiveldVars[richting][treintypenr]       = np.sum(Vrms_maaiveldVarss[richting] * scenarioKansen)
+            Vrms_maaiveldspectraal[richting][:, treintypenr]   = np.sum(Vrms_maaiveldspectraal_s[richting] * scenarioKansen, axis=1)
             
-            # bijdrage gebouw aan totale onzekerheid
-            Varcoefss[6,scenario] = VarcoefbijdrageBron  # totale bron, vanuit vloer gezien
-            Varcoef2verschil      = VarcoefbijdrageOverdr**2 - VarcoefbijdrageBron**2
-            Varcoefss[7,scenario] = np.sqrt(abs(Varcoef2verschil)) * np.sign(Varcoef2verschil)
-            Varcoefss[8,scenario] = VarcoefbijdrageGebouw
-                        
-            richtingen  = ['zz','zz','zx','xx']
-            frequenties = ['2 Hz','4 Hz','8 Hz','16 Hz','32 Hz','63 Hz']
-            VmaxDirss.append(richtingen[Imax]) # 1..4, zz zz zx xx
-            VmaxFdomss.append(frequenties[DominanteBand[Imax]])
-            
-            # Hieruit Vper
-            x = np.linspace(.1,10,991)  # in mm/s,  stapgrootte .01, dat meenemen in de integraal => .1
-            PDF = np.exp(-(np.log(x)-np.log(VeffmaxMu))**2/(.18))/(x*.752)
-            aantalperiodes = [1440,480,960]  # dag,avond,nacht
-            VperMu = np.zeros(3)
-            for dagdeel in range(3):
-                dagdeelratio = aantaltreinen[treintypenr,dagdeel]/7/aantalperiodes[dagdeel]
-                VperMu[dagdeel]  = .1*np.sqrt(dagdeelratio*np.sum(PDF*x**2)) 
-            VperVarss[:,scenario] = VmaxVarss[scenario]
-            VperMuss[:,scenario]  = VperMu
-            
-            
-            # Nu de fundering: Vtop (schade) en Vmaxfundering
-            Vrms_funderingMu   = np.zeros(2)
-            Vrms_funderingVar  = np.zeros(2)
-            DominanteBandFund  = [0,0]
-            DominanteBandFundA = [0,0]
-            # horizontaal
-            Vmu     = Vrms_maaiveldX
-            Vvariantie  =  (var_Vrms_maaiveldX * Vmu)**2
-            Hmu     = np.array(HgebouwScenario["Hfxx"])
-            Hcovar  = np.array(HgebouwScenario["cov_Hfxx"])
-            DictOut = VloerLognormaal(Vmu,Vvariantie,Hmu,Hcovar)
-            Vrms_funderingMu[0]   = DictOut['mu']
-            Vrms_funderingVar[0]  = DictOut['var']
-            DominanteBandFund[0]  = DictOut['dominanteBand']
-            DominanteBandFundA[0] = DictOut['dominanteBandA']
-            Vrms_gebouwVar[0]     = DictOut['varH']  # fundering apart
-            Vrms_bodemVar[0]      = DictOut['varV']  # vanuit oogpunt fundeirng
-            Fmu        =  FX * CgeoX * Y*axi2line * Y_ratio
-            Fvariantie = (FX * CgeoX * np.diagonal(cov_FX))**2 * Y**2*axi2line**2 * Y_ratio**2
-            DictOut = VloerLognormaal(Fmu,Fvariantie,Hmu,Hcovar)
-            Vrms_bronVar[0]      = DictOut['varV']  # bron
-            
-            # vertikaal
-            Vmu     = Vrms_maaiveldZ
-            Vvariantie  =  (var_Vrms_maaiveldZ * Vmu)**2
-            Hmu     = np.array(HgebouwScenario["Hfzz"])
-            Hcovar  = np.array(HgebouwScenario["cov_Hfzz"])
-            DictOut = VloerLognormaal(Vmu,Vvariantie,Hmu,Hcovar)
-            Vrms_funderingMu[1]   = DictOut['mu']
-            Vrms_funderingVar[1]  = DictOut['var']
-            DominanteBandFund[1]  = DictOut['dominanteBand']   
-            DominanteBandFundA[1] = DictOut['dominanteBandA']
-            Vrms_gebouwVar[1]     = DictOut['varH']  # fundering apart
-            Vrms_bodemVar[1]      = DictOut['varV']  # vanuit oogpunt fundeirng
-            Fmu        =  FZ * CgeoZtrein * Y*axi2line
-            Fvariantie = (FZ * CgeoZtrein * np.diagonal(cov_FZ))**2 * Y**2*axi2line**2
-            DictOut = VloerLognormaal(Fmu,Fvariantie,Hmu,Hcovar)
-            Vrms_bronVar[1]      = DictOut['varV']  # bron            
-            # Maximum bepalen van de twee trilrichtingen
-            VrmsfunderingMax = np.max(Vrms_funderingMu)
-            Imax             = np.argmax(Vrms_funderingMu)   
-            # Daarmee Vmax en Vtop op de fundering uitrekenen
-            if totaalaantaltreinen[treintypenr]>=1:
-               Vmax_funderingMuss[scenario]  = 1.95 * VrmsfunderingMax * np.exp(.3*stats.t.ppf(1-1/totaalaantaltreinen[treintypenr],totaalaantaltreinen[treintypenr])) * 1e3  # in [-]
-            else:
-               Vmax_funderingMuss[scenario]  = 0
-            VtopMuss[scenario]            = 2.4  * Vmax_funderingMuss[scenario]
-            # spreiding is die van dominante trilrichting
-            VtopVarss[scenario]           = Vrms_funderingVar[Imax]        # dit moet echt 1x sigma zijn !
-            Vmax_funderingVarss[scenario] = Vrms_funderingVar[Imax]        # dit moet echt 1x sigma zijn !
-            
-            # bijdrage bodem-gebouw interactie aan totale onzekerheid
-            Varcoefss[3,scenario] = Vrms_bronVar[Imax]
-            Varcoefss[4,scenario] = Vrms_bodemVar[Imax]  # bodem vanuit fundering
-            Varcoefss[5,scenario] = Vrms_gebouwVar[Imax] # 
-            
-            richtingen  = ['xx','zz']
-            frequenties = ['2 Hz','4 Hz','8 Hz','16 Hz','32 Hz','63 Hz']
-            VtopDirss.append(richtingen[Imax]) # 1..4, zz zz zx xx
-            VtopFdomss.append(frequenties[DominanteBandFundA[Imax]])
-            Vmax_funderingDirss.append(richtingen[Imax]) # 1..4, zz zz zx xx
-            Vmax_funderingFdomss.append(frequenties[DominanteBandFund[Imax]])
-            
-        
-        # wrap up van de scenario's
-        IndexDominanteScenario = np.argmax(scenarioKansen)    
-        
-        VmaxMus[treintypenr]            = np.sum(VmaxMuss  *scenarioKansen)
-        VmaxVars[treintypenr]           = np.sum(VmaxVarss *scenarioKansen)
-        VmaxDirs.append                  (VmaxDirss [IndexDominanteScenario])
-        VmaxFdoms.append                 (VmaxFdomss[IndexDominanteScenario]) 
-        VperMus [treintypenr]           = np.sum(VperMuss  *scenarioKansen, axis=1)
-        VperVars[treintypenr]           = np.sum(VperVarss *scenarioKansen, axis=1)
-        VtopMus [treintypenr]           = np.sum(VtopMuss  *scenarioKansen)
-        VtopVars[treintypenr]           = np.sum(VtopVarss *scenarioKansen)
-        VtopDirs.append                  (VtopDirss [IndexDominanteScenario])
-        VtopFdoms.append                 (VtopFdomss[IndexDominanteScenario])
-        Vmax_funderingMus [treintypenr] = np.sum(Vmax_funderingMuss  *scenarioKansen)
-        Vmax_funderingVars[treintypenr] = np.sum(Vmax_funderingVarss *scenarioKansen)
-        Vmax_funderingDirs.append        (Vmax_funderingDirss [IndexDominanteScenario])
-        Vmax_funderingFdoms.append       (Vmax_funderingFdomss[IndexDominanteScenario])       
-        Vrms_maaiveldMus  [treintypenr] = np.sum(Vrms_maaiveldMuss   *scenarioKansen)
-        Vrms_maaiveldVars [treintypenr] = np.sum(Vrms_maaiveldVarss  *scenarioKansen)
-        
-        Varcoefs[treintypenr] = np.sum(Varcoefss *scenarioKansen, axis=1)
+            Varcoefs[richting][treintypenr]                    = np.sum(Varcoefss[richting] * scenarioKansen, axis=1)
 
     # resultaten van alle treintypes samenbrengen, per treinklasse
-    IndexReizigers = [i for i,e in enumerate(treinklasse) if e==1]
-    IndexGoederen  = [i for i,e in enumerate(treinklasse) if e==2]
-    IndexAlles     = range(aantaltreintypes)
+    IndexReizigers = [i for i,e in enumerate(treinklasse) if e<=10]
+    IndexGoederen  = [i for i,e in enumerate(treinklasse) if e>10]
 
-    ResultatenReizigers   = OutputSamenstellen(IndexReizigers, VperVars, VperMus, VmaxMus, VmaxVars, VmaxDirs, VmaxFdoms, Varcoefs, VtopMus, VtopVars, VtopDirs, VtopFdoms, Vmax_funderingMus, Vmax_funderingVars, Vmax_funderingDirs, Vmax_funderingFdoms, Vrms_maaiveldMus, Vrms_maaiveldVars)
-    ResultatenGoederen    = OutputSamenstellen(IndexGoederen, VperVars, VperMus, VmaxMus, VmaxVars, VmaxDirs, VmaxFdoms, Varcoefs, VtopMus, VtopVars, VtopDirs, VtopFdoms, Vmax_funderingMus, Vmax_funderingVars, Vmax_funderingDirs, Vmax_funderingFdoms, Vrms_maaiveldMus, Vrms_maaiveldVars)              
-    ResultatenAlleTreinen = OutputSamenstellen(IndexAlles, VperVars, VperMus, VmaxMus, VmaxVars, VmaxDirs, VmaxFdoms, Varcoefs, VtopMus, VtopVars, VtopDirs, VtopFdoms, Vmax_funderingMus, Vmax_funderingVars, Vmax_funderingDirs, Vmax_funderingFdoms, Vrms_maaiveldMus, Vrms_maaiveldVars)                  
-      
-    Resultaten = { 'AlleTreinen': ResultatenAlleTreinen,      
-                   'Reizigers':   ResultatenReizigers,
-                   'Goederen':    ResultatenGoederen}
-                                    
+    Resultaten = {
+        'Reizigers': {},
+        'Goederen': {}
+    }
+
+    for richting in ['Z', 'X']:
+        ResultatenReizigers = OutputSamenstellen(
+            treinklasse,
+            IndexReizigers,
+            Vrms_maaiveldspectraal,
+            totaalaantaltreinen,
+            Vrms_vloerMus, Vrms_vloerVars, Vrms_vloerFdoms,
+            Vrms_funderingMus, Vrms_funderingVars, Vrms_funderingFdoms,
+            Vrms_maaiveldMus, Vrms_maaiveldVars,
+            VperMus, VperVars, VtopFdoms,
+            aantaltreinen,
+            richting,
+            p_target
+        )
+    
+        ResultatenGoederen = OutputSamenstellen(
+            treinklasse,
+            IndexGoederen,
+            Vrms_maaiveldspectraal,
+            totaalaantaltreinen,
+            Vrms_vloerMus, Vrms_vloerVars, Vrms_vloerFdoms,
+            Vrms_funderingMus, Vrms_funderingVars, Vrms_funderingFdoms,
+            Vrms_maaiveldMus, Vrms_maaiveldVars,
+            VperMus, VperVars, VtopFdoms,
+            aantaltreinen,
+            richting,
+            p_target
+        )
+    
+
+        Resultaten['Reizigers'][richting]   = {k: v for k, v in ResultatenReizigers.items()   if k != 'Overzicht'}
+        Resultaten['Goederen'][richting]    = {k: v for k, v in ResultatenGoederen.items()    if k != 'Overzicht'}
+
+    # Overzicht toevoegen (richting-onafhankelijk)
+    Resultaten['Reizigers']['Overzicht']   = ResultatenReizigers['Overzicht']
+    Resultaten['Goederen']['Overzicht']    = ResultatenGoederen['Overzicht']
+
     return Resultaten
 
+
+def lognormal_quantile_from_median_cv(muY, CV, p):
+    """
+    Berekent de p-kwantiel van een lognormale variabele
+    gegeven de gemiddelde/representatieve waarde muY
+    en de variatiecoëfficiënt CV = sigma_Y / muY.
+    
+    muY, CV kunnen scalars of numpy-arrays zijn.
+    """
+    z_p = stats.norm.ppf(p)
+    sigmaX = np.sqrt(np.log(1 + CV**2))     # log-sigma
+    muX    = np.log(muY)                    # log-mu
+    muX_p  = muX + z_p * sigmaX             # p-werkpunt op log-schaal
+    Y_p    = np.exp(muX_p)                  # terug naar echte schaal
+    return Y_p
+
+
+def naverwerking_BTS(mu,sigma, aantaltreinen):
+    if  aantaltreinen  > 1:
+        veffmax = 1.95 * mu        
+        VmaxBTS = veffmax *  np.exp(sigma*stats.t.ppf(1-1/aantaltreinen, aantaltreinen))
+    else:
+        VmaxBTS = 0
+    return VmaxBTS
 
 def montecarloMetCovariantieNormaal(X, varX, MCgrootte):
     covX = np.ones([6, 6]) * np.transpose(varX[np.newaxis]) * varX  # maximale relaties tussen banden
@@ -864,7 +966,7 @@ def read_json(file_name):
 def write_json(file_name, VmaxEtc):
     try:
        with open(file_name, "w+") as fid:
-           json.dump(VmaxEtc, fid, separators=(',', ': '), sort_keys=True, indent=4)
+           json.dump(VmaxEtc, fid, separators=(',', ': '), sort_keys=False, indent=4)  ## Deze stond eerst op True, op False lijkt me logischer..
     except OSError:
        exit(102)
     return
@@ -874,11 +976,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--json', help='input JSON file', required=True)
     parser.add_argument('-o', '--output', help='location of the output folder', required=True)
-    args = parser.parse_args()
-    invoer  = read_json(args.json)   
-                                         # reads input json file
-    uitvoer = deformule(invoer["Bron"], invoer["FEM"], invoer["Hgebouw"], invoer["Overig"])   # do the work
-
-    uitfile = os.path.join(args.output,"deformuleUit.json")                    
+    args = parser.parse_args();
+    Invoer  = read_json(args.json);                                        # reads input json file
+    Uitvoer = deformule(Invoer["Bron"],Invoer["FEM"],Invoer["Hgebouw"],Invoer["Overig"]);   # do the work
+    uitfile = os.path.join(args.output,"deformuleUit.json");                    
     # NB: error -1 nog afvangen     
-    write_json(uitfile, uitvoer)                                           # write output to json file 
+    write_json(uitfile,Uitvoer);                                           # write output to json file 
+ 
+

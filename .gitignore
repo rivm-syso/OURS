@@ -1,0 +1,6 @@
+# Algemene patronen
+*.identcache
+*.dproj.local
+__history/
+__recovery/
+/UI Source Code/tmp/
