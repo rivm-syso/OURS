@@ -1,5 +1,4 @@
 <OURS_Input version="V3.0">
-    <!-- Naming convention: PascalCase for elements and camelCase for attributes -->
     <!-- Important: names of "elements" and "attributes" are case-sensitive!     -->
     <Project>
         <name>Example Tutorial 1.0 </name>
